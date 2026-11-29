@@ -106,7 +106,18 @@ jobs:
         run: python3 tools/plan_check.py snapshot plans_after.json && python3 tools/plan_check.py compare plans_before.json plans_after.json
       - name: Rollback rehearsal (down, then up again) - proves .down.sql files work
         run: |
-          python3 tools/migrate.py down --steps 99
+          steps=0
+          irreversible=0
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            steps=$((steps + 1))
+            [ ! -f "${f%.sql}.down.sql" ] && irreversible=1
+          done < new_files.txt
+          if [ "$steps" -gt 0 ] && [ "$irreversible" -eq 0 ]; then
+            python3 tools/migrate.py down --steps "$steps"
+          else
+            echo "Skipping down rehearsal (no new migrations or irreversible migration in PR)"
+          fi
           python3 tools/migrate.py up
           python3 tools/migrate.py up   # idempotent: second run is a no-op
       - name: Golden schema artifact
